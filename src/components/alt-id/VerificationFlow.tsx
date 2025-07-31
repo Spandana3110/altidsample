@@ -195,9 +195,9 @@ export function VerificationFlow() {
                   <p className="mb-2 text-sm text-muted-foreground">
                     <span className="font-semibold text-primary">Click to upload</span> or drag and drop
                   </p>
-                  <p className="text-xs text-muted-foreground">PNG, JPG, or WEBP</p>
+                  <p className="text-xs text-muted-foreground">PDF</p>
                 </div>
-                <Input id="id-upload" type="file" className="hidden" accept="image/png, image/jpeg, image/webp" onChange={handleIdUpload} />
+                <Input id="id-upload" type="file" className="hidden" accept="application/pdf" onChange={handleIdUpload} />
               </label>
             </CardContent>
           </>
