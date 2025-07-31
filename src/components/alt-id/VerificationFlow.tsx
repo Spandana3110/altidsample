@@ -13,6 +13,7 @@ import {SelfieCapture} from './SelfieCapture';
 import {Spinner} from '@/components/icons/Spinner';
 import {useToast} from '@/hooks/use-toast';
 import {createSimulatedJwt} from '@/lib/jwt';
+import {DEMO_PUBLIC_KEYS} from '@/lib/public-keys';
 import {extractInfoFromId, type ExtractInfoFromIdOutput} from '@/ai/flows/extract-info-from-id';
 import {verifyUserAge} from '@/ai/flows/verify-user-age';
 import {verifySelfie} from '@/ai/flows/verify-selfie';
@@ -24,10 +25,33 @@ type ProgressStep = 'upload' | 'selfie' | 'verified';
 // A mock function to simulate digital signature verification
 async function verifyDigitalSignature(file: File): Promise<{success: boolean; error?: string}> {
   console.log('Verifying digital signature for:', file.name);
-  // Simulate network delay
+  // Simulate network delay for a more realistic feel.
   await new Promise(resolve => setTimeout(resolve, 1500));
-  // In a real app, this would involve cryptographic checks against the hardcoded public keys.
-  // For this demo, we'll always succeed.
+
+  // --- Start of Simulated Verification Logic ---
+  // In a real application, you would use a library to parse the PDF's metadata
+  // and perform cryptographic verification of the signature.
+
+  // For this demo, we'll simulate this by creating a "mock metadata signature".
+  // We'll use a simple hash of the file size to decide which key to "use" for the signature.
+  // This gives us a deterministic way to simulate success and failure.
+  const mockKeyIndex = file.size % (DEMO_PUBLIC_KEYS.length + 1); // +1 to allow for a failure case
+
+  if (mockKeyIndex >= DEMO_PUBLIC_KEYS.length) {
+    // This simulates a PDF that is not signed with any of our valid keys.
+    console.error('Simulated failure: No valid public key found in mock metadata.');
+    return {
+      success: false,
+      error: 'Invalid digital signature. The document may not be signed or the signature is corrupted.',
+    };
+  }
+
+  const publicKeyUsed = DEMO_PUBLIC_KEYS[mockKeyIndex];
+  console.log('Simulated success: Document appears to be signed with public key index:', mockKeyIndex);
+  // Here, you would perform the actual crypto verification. We'll just return success.
+  // `verify(publicKeyUsed, signature, fileContent)`
+  // --- End of Simulated Verification Logic ---
+
   return {success: true};
 }
 
