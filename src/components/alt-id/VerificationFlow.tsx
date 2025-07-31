@@ -16,7 +16,7 @@ import {createSimulatedJwt} from '@/lib/jwt';
 import {DEMO_PUBLIC_KEYS} from '@/lib/public-keys';
 import {extractInfoFromId, type ExtractInfoFromIdOutput} from '@/ai/flows/extract-info-from-id';
 import {verifyUserAge} from '@/ai/flows/verify-user-age';
-import {verifySelfie} from '@/ai/flows/verify-selfie';
+import {verifySelfie, type VerifySelfieOutput} from '@/ai/flows/verify-selfie';
 import {AlertCircle, ArrowLeft, CheckCircle, UploadCloud, ShieldCheck, FileCheck2, UserCheck} from 'lucide-react';
 
 type VerificationStep = 'welcome' | 'uploadId' | 'processingId' | 'captureSelfie' | 'processingSelfie' | 'success' | 'error';
@@ -71,6 +71,7 @@ export function VerificationFlow() {
   const [idImageDataUri, setIdImageDataUri] = useState<string | null>(null);
   const [selfieImageDataUri, setSelfieImageDataUri] = useState<string | null>(null);
   const [extractedData, setExtractedData] = useState<ExtractInfoFromIdOutput | null>(null);
+  const [selfieResult, setSelfieResult] = useState<VerifySelfieOutput | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isPending, startTransition] = useTransition();
   const {toast} = useToast();
@@ -95,11 +96,15 @@ export function VerificationFlow() {
         setIdImageDataUri(dataUri);
 
         const extracted = await extractInfoFromId({photoDataUri: dataUri});
-        if (!extracted.name || !extracted.dateOfBirth) {
+        if (!extracted.name || (!extracted.dateOfBirth && !extracted.age)) {
           throw new Error('Could not extract necessary information from the ID. Please try again with a clearer image.');
         }
 
-        const ageVerification = await verifyUserAge({dateOfBirth: extracted.dateOfBirth, ageRequirement: 18});
+        const ageVerification = await verifyUserAge({
+          dateOfBirth: extracted.dateOfBirth,
+          ageText: extracted.age ? `${extracted.age}` : undefined,
+          ageRequirement: 18,
+        });
         if (!ageVerification.isEligible) {
           throw new Error(`Verification failed. ${ageVerification.explanation || 'User does not meet age requirement.'}`);
         }
@@ -132,18 +137,18 @@ export function VerificationFlow() {
         return;
       }
       try {
-        const selfieResult = await verifySelfie({selfieDataUri: dataUri, idPhotoDataUri: idImageDataUri});
+        const result = await verifySelfie({selfieDataUri: dataUri, idPhotoDataUri: idImageDataUri});
 
-        if (!selfieResult.isMatch || selfieResult.matchConfidence < 90) {
-          throw new Error(`Selfie does not match the ID photo. Match confidence: ${selfieResult.matchConfidence.toFixed(1)}%. Please try again.`);
+        if (!result.isMatch || result.matchConfidence < 90) {
+          throw new Error(`Selfie does not match the ID photo. Match confidence: ${result.matchConfidence.toFixed(1)}%. Please try again.`);
         }
-
+        setSelfieResult(result);
         setStep('success');
         setProgress('verified');
 
         setTimeout(() => {
           router.push('/?verified=true');
-        }, 4000);
+        }, 8000); // Increased delay to 8 seconds
       } catch (error) {
         console.error(error);
         const message = error instanceof Error ? error.message : 'An unknown error occurred during selfie verification.';
@@ -165,6 +170,7 @@ export function VerificationFlow() {
     setIdImageDataUri(null);
     setSelfieImageDataUri(null);
     setExtractedData(null);
+    setSelfieResult(null);
     setErrorMessage('');
   };
 
@@ -239,23 +245,44 @@ export function VerificationFlow() {
           </>
         );
       case 'success':
+        const issuedAt = new Date();
+        const expiresAt = new Date(issuedAt.getTime() + 2 * 60 * 60 * 1000); // 2 hours from now
+
+        const payload = {
+          token_id: `altid_${crypto.randomUUID()}`,
+          verified: true,
+          gov_id_type: 'Photo ID', // Demo value
+          source: 'AltID Demo',
+          name: extractedData?.name,
+          dob: extractedData?.dateOfBirth,
+          age: extractedData?.age,
+          age_verified: extractedData?.ageVerified,
+          face_match_score: selfieResult ? selfieResult.matchConfidence / 100 : null,
+          issued_at: issuedAt.toISOString(),
+          expires_in: expiresAt.toISOString(),
+          revocable: true,
+          aud: 'hackathon.io',
+          redirect_url: 'https://hackathon.io/form',
+        };
+
         const jwt = createSimulatedJwt(
-          {name: extractedData?.name, sub: 'user123', exp: Math.floor(Date.now() / 1000) + 60 * 60},
-          '-----BEGIN PRIVATE KEY-----\nSIMULATED_PRIVATE_KEY\n-----END PRIVATE KEY-----'
+          payload,
+          '-----BEGIN PRIVATE KEY-----\nSIMULATED_PRIVATE_KEY_FOR_DEMO_PURPOSES_ONLY\n-----END PRIVATE KEY-----'
         );
+
         return (
           <>
             <CardHeader className="items-center text-center">
               <CheckCircle className="h-16 w-16 text-green-500" />
               <CardTitle className="font-headline text-3xl">Verification Successful!</CardTitle>
-              <CardDescription>You will be redirected back to our partner's site shortly.</CardDescription>
+              <CardDescription>You will be redirected back to the partner site shortly.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center justify-between rounded-md border p-3">
+              <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
                 <UserCheck className="h-5 w-5 text-primary" />
                 <span className="font-medium">{extractedData?.name}</span>
               </div>
-              <div className="flex items-center justify-between rounded-md border p-3">
+              <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
                 <FileCheck2 className="h-5 w-5 text-primary" />
                 <span className="font-mono text-sm">Identity Verified</span>
               </div>
@@ -263,7 +290,7 @@ export function VerificationFlow() {
                 <Label htmlFor="jwt" className="text-xs text-muted-foreground">
                   Redirect Token (JWT)
                 </Label>
-                <Textarea id="jwt" readOnly value={jwt} rows={4} className="text-xs font-mono bg-muted" />
+                <Textarea id="jwt" readOnly value={jwt} rows={7} className="text-xs font-mono bg-muted" />
               </div>
             </CardContent>
           </>

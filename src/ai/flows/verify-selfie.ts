@@ -29,12 +29,12 @@ const VerifySelfieOutputSchema = z.object({
   matchConfidence: z
     .number()
     .describe(
-      'The confidence level that the selfie matches the ID photo, as a percentage.'
+      'The confidence level that the selfie matches the ID photo, as a percentage (0-100).'
     ),
   isMatch: z
     .boolean()
     .describe(
-      'Whether the selfie is considered a match to the ID photo based on the confidence threshold.'
+      'Whether the selfie is considered a match to the ID photo based on a 90% confidence threshold.'
     ),
 });
 export type VerifySelfieOutput = z.infer<typeof VerifySelfieOutputSchema>;
@@ -49,7 +49,7 @@ const verifySelfiePrompt = ai.definePrompt({
   output: {schema: VerifySelfieOutputSchema},
   prompt: `You are an expert in facial recognition. Compare the two images provided. The first is a live selfie, and the second is a photo from an ID card.
 
-Determine if they are the same person and provide a confidence score. A confidence score of 90% or higher is considered a match.
+Determine if they are the same person and provide a confidence score as a percentage from 0 to 100. A confidence score of 90% or higher is considered a match, so set isMatch to true in that case.
 
 Selfie: {{media url=selfieDataUri}}
 ID Photo: {{media url=idPhotoDataUri}}`,
