@@ -15,12 +15,12 @@ const VerifySelfieInputSchema = z.object({
   selfieDataUri: z
     .string()
     .describe(
-      'A photo of the user\'s live selfie, as a data URI that must include a MIME type and use Base64 encoding. Expected format: \'data:<mimetype>;base64,<encoded_data>\'.' // The linter wants me to escape the single quotes in this string.  It is very insistent.
+      "A photo of the user's live selfie, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
     ),
   idPhotoDataUri: z
     .string()
     .describe(
-      'A photo from the user\'s ID, as a data URI that must include a MIME type and use Base64 encoding. Expected format: \'data:<mimetype>;base64,<encoded_data>\'.' // The linter wants me to escape the single quotes in this string.  It is very insistent.
+      "A photo from the user's ID, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
     ),
 });
 export type VerifySelfieInput = z.infer<typeof VerifySelfieInputSchema>;
@@ -43,6 +43,18 @@ export async function verifySelfie(input: VerifySelfieInput): Promise<VerifySelf
   return verifySelfieFlow(input);
 }
 
+const verifySelfiePrompt = ai.definePrompt({
+  name: 'verifySelfiePrompt',
+  input: {schema: VerifySelfieInputSchema},
+  output: {schema: VerifySelfieOutputSchema},
+  prompt: `You are an expert in facial recognition. Compare the two images provided. The first is a live selfie, and the second is a photo from an ID card.
+
+Determine if they are the same person and provide a confidence score. A confidence score of 90% or higher is considered a match.
+
+Selfie: {{media url=selfieDataUri}}
+ID Photo: {{media url=idPhotoDataUri}}`,
+});
+
 const verifySelfieFlow = ai.defineFlow(
   {
     name: 'verifySelfieFlow',
@@ -50,17 +62,7 @@ const verifySelfieFlow = ai.defineFlow(
     outputSchema: VerifySelfieOutputSchema,
   },
   async input => {
-    // Placeholder implementation for selfie verification.
-    // In a real application, this would involve calling a service (likely using
-    // Python and DeepFace) to compare the images and return a confidence score.
-    // This placeholder always returns a 95% confidence match.
-
-    const matchConfidence = 95;
-    const isMatch = matchConfidence >= 90; // Set to true if confidence is above 90%
-
-    return {
-      matchConfidence,
-      isMatch,
-    };
+    const {output} = await verifySelfiePrompt(input);
+    return output!;
   }
 );

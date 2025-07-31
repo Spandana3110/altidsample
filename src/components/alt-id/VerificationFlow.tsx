@@ -77,7 +77,7 @@ export function VerificationFlow() {
 
         const ageVerification = await verifyUserAge({dateOfBirth: extracted.dateOfBirth, ageRequirement: 18});
         if (!ageVerification.isEligible) {
-          throw new Error(`Verification failed. ${ageVerification.explanation}`);
+          throw new Error(`Verification failed. ${ageVerification.explanation || 'User does not meet age requirement.'}`);
         }
 
         setExtractedData(extracted);
@@ -215,7 +215,10 @@ export function VerificationFlow() {
           </>
         );
       case 'success':
-        const jwt = createSimulatedJwt({name: extractedData?.name, sub: 'user123', exp: Math.floor(Date.now() / 1000) + 60 * 60});
+        const jwt = createSimulatedJwt(
+          {name: extractedData?.name, sub: 'user123', exp: Math.floor(Date.now() / 1000) + 60 * 60},
+          '-----BEGIN PRIVATE KEY-----\nSIMULATED_PRIVATE_KEY\n-----END PRIVATE KEY-----'
+        );
         return (
           <>
             <CardHeader className="items-center text-center">
