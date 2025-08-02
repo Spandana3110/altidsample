@@ -34,18 +34,17 @@ async function verifyDigitalSignature(file: File): Promise<{success: boolean; er
   await new Promise(resolve => setTimeout(resolve, 1500));
 
   // --- Start of Simulated Verification Logic ---
-  const mockKeyIndex = file.size % (DEMO_PUBLIC_KEYS.length + 1); // +1 to allow for a failure case
-
-  if (mockKeyIndex >= DEMO_PUBLIC_KEYS.length) {
-    console.error('Simulated failure: No valid public key found in mock metadata.');
+  // To test, upload a file with an even file size to trigger a failure.
+  if (file.size % 2 === 0) {
+    console.error('Simulated failure: Document signature could not be validated (file size is even).');
     return {
       success: false,
       error: 'Invalid digital signature. The document may not be signed or the signature is corrupted.',
     };
   }
 
-  const publicKeyUsed = DEMO_PUBLIC_KEYS[mockKeyIndex];
-  console.log('Simulated success: Document appears to be signed with public key index:', mockKeyIndex);
+  const publicKeyUsed = DEMO_PUBLIC_KEYS[file.size % DEMO_PUBLIC_KEYS.length];
+  console.log('Simulated success: Document appears to be signed with public key index:', file.size % DEMO_PUBLIC_KEYS.length);
   // --- End of Simulated Verification Logic ---
 
   return {success: true};
@@ -380,5 +379,3 @@ export function VerificationFlow() {
     </Card>
   );
 }
-
-    
