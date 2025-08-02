@@ -36,15 +36,17 @@ const extractInfoFromIdPrompt = ai.definePrompt({
   name: 'extractInfoFromIdPrompt',
   input: {schema: ExtractInfoFromIdInputSchema},
   output: {schema: ExtractInfoFromIdOutputSchema},
-  prompt: `You are an expert in extracting information from identity documents. Extract the name, and date of birth from the following document. If an ageText field is available, verify age based on this value instead of the date of birth. If the date of birth is not available, extract the age if present.
+  prompt: `You are an expert in extracting information from identity documents. Today's date is {{currentTime}}. Extract the name and date of birth from the following document. Handle various date formats (like DD-MM-YYYY, MM/DD/YYYY, YYYY-MM-DD).
+
+If a date of birth is present, calculate the person's current age and verify if they are at least 18 years old. Set ageVerified to true only if they are 18 or older.
+
+If an ageText field is available, verify age based on this value instead of the date of birth.
 
 Photo: {{media url=photoDataUri}}
 
 Age Text: {{{ageText}}}
 
-Ensure that the date of birth is formatted as YYYY-MM-DD.
-
-Verify that the user is at least 18 years old.`,
+Ensure that the date of birth is formatted as YYYY-MM-DD.`,
 });
 
 const extractInfoFromIdFlow = ai.defineFlow(
@@ -54,7 +56,10 @@ const extractInfoFromIdFlow = ai.defineFlow(
     outputSchema: ExtractInfoFromIdOutputSchema,
   },
   async input => {
-    const {output} = await extractInfoFromIdPrompt(input);
+    const {output} = await extractInfoFromIdPrompt({
+        ...input,
+        currentTime: new Date().toLocaleDateString('en-CA'), // YYYY-MM-DD format
+    });
     return output!;
   }
 );

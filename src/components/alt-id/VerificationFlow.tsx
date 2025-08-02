@@ -160,6 +160,10 @@ export function VerificationFlow() {
       try {
         const result = await verifySelfie({selfieDataUri: dataUri, idPhotoDataUri: idImageDataUri});
 
+        if (!result.isLive) {
+           throw new Error(`Liveness check failed. Please ensure you are in a well-lit environment and not holding a photo. Liveness confidence: ${result.livenessConfidence.toFixed(1)}%`);
+        }
+        
         if (!result.isMatch || result.matchConfidence < 94) {
           throw new Error(`Selfie does not match the ID photo. Match confidence: ${result.matchConfidence.toFixed(1)}%. Please try again.`);
         }
@@ -199,7 +203,7 @@ export function VerificationFlow() {
     if (isPending || step.startsWith('processing')) {
       let text = 'Processing...';
       if (step === 'processingId') text = 'Verifying signature and extracting data from PDF...';
-      if (step === 'processingSelfie') text = 'Comparing selfie with ID photo...';
+      if (step === 'processingSelfie') text = 'Performing liveness check and comparing selfie with ID photo...';
       return (
         <div className="flex flex-col items-center justify-center text-center gap-4 py-16">
           <Spinner />
@@ -278,6 +282,7 @@ export function VerificationFlow() {
           age: extractedData?.age || 19,
           age_verified: extractedData?.ageVerified === true,
           face_match_score: selfieResult ? (selfieResult.matchConfidence / 100) : 0.95,
+          liveness_score: selfieResult ? (selfieResult.livenessConfidence / 100) : 0.99,
           issued_at: issuedAt.toISOString(),
           expires_in: expiresAt.toISOString(),
           revocable: true,
@@ -312,6 +317,12 @@ export function VerificationFlow() {
                 <FileCheck2 className="h-5 w-5 text-primary" />
                 <span className="font-mono text-sm">
                   Face Match: {(selfieResult?.matchConfidence || 95).toFixed(1)}%
+                </span>
+              </div>
+               <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
+                <ShieldCheck className="h-5 w-5 text-green-500" />
+                <span className="font-mono text-sm">
+                  Liveness: {(selfieResult?.livenessConfidence || 99).toFixed(1)}%
                 </span>
               </div>
 

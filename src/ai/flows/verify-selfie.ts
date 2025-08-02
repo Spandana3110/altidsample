@@ -34,7 +34,17 @@ const VerifySelfieOutputSchema = z.object({
   isMatch: z
     .boolean()
     .describe(
-      'Whether the selfie is considered a match to the ID photo based on a 90% confidence threshold.'
+      'Whether the selfie is considered a match to the ID photo based on a 94% confidence threshold.'
+    ),
+  isLive: z
+    .boolean()
+    .describe(
+      'Whether the selfie image appears to be a live person and not a photo of a screen or another photo.'
+    ),
+  livenessConfidence: z
+    .number()
+    .describe(
+      'The confidence level that the selfie is from a live person, as a percentage (0-100).'
     ),
 });
 export type VerifySelfieOutput = z.infer<typeof VerifySelfieOutputSchema>;
@@ -47,9 +57,11 @@ const verifySelfiePrompt = ai.definePrompt({
   name: 'verifySelfiePrompt',
   input: {schema: VerifySelfieInputSchema},
   output: {schema: VerifySelfieOutputSchema},
-  prompt: `You are an expert in facial recognition. Compare the two images provided. The first is a live selfie, and the second is a photo from an ID card.
+  prompt: `You are an expert in facial recognition and liveness detection.
 
-Determine if they are the same person and provide a confidence score as a percentage from 0 to 100. A confidence score of 90% or higher is considered a match, so set isMatch to true in that case.
+1.  **Liveness Check**: Analyze the selfie image. Determine if it is a live person or a presentation attack (e.g., a photo of a photo, a picture on a screen). Look for signs like screen glare, borders of a phone, or unnatural flatness. Provide a liveness confidence score and set 'isLive' to true if confidence is high.
+2.  **Facial Comparison**: Compare the two images provided. The first is a live selfie, and the second is a photo from an ID card. Determine if they are the same person and provide a match confidence score as a percentage from 0 to 100.
+3.  **Final Decision**: A match confidence score of 94% or higher is considered a valid match. Set 'isMatch' to true only if the confidence score meets this threshold.
 
 Selfie: {{media url=selfieDataUri}}
 ID Photo: {{media url=idPhotoDataUri}}`,
