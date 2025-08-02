@@ -164,7 +164,7 @@ export function VerificationFlow() {
            throw new Error(`Liveness check failed. Please ensure you are in a well-lit environment and not holding a photo. Liveness confidence: ${result.livenessConfidence.toFixed(1)}%`);
         }
         
-        if (!result.isMatch || result.matchConfidence < 94) {
+        if (!result.isMatch || result.matchConfidence < 90) {
           throw new Error(`Selfie does not match the ID photo. Match confidence: ${result.matchConfidence.toFixed(1)}%. Please try again.`);
         }
         setSelfieResult(result);

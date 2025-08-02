@@ -34,7 +34,7 @@ const VerifySelfieOutputSchema = z.object({
   isMatch: z
     .boolean()
     .describe(
-      'Whether the selfie is considered a match to the ID photo based on a 94% confidence threshold.'
+      'Whether the selfie is considered a match to the ID photo based on a 90% confidence threshold.'
     ),
   isLive: z
     .boolean()
@@ -61,7 +61,7 @@ const verifySelfiePrompt = ai.definePrompt({
 
 1.  **Liveness Check**: Analyze the selfie image. Determine if it is a live person or a presentation attack (e.g., a photo of a photo, a picture on a screen). Look for signs like screen glare, borders of a phone, or unnatural flatness. Provide a liveness confidence score and set 'isLive' to true if confidence is high.
 2.  **Facial Comparison**: Compare the two images provided. The first is a live selfie, and the second is a photo from an ID card. Determine if they are the same person and provide a match confidence score as a percentage from 0 to 100.
-3.  **Final Decision**: A match confidence score of 94% or higher is considered a valid match. Set 'isMatch' to true only if the confidence score meets this threshold.
+3.  **Final Decision**: A match confidence score of 90% or higher is considered a valid match. Set 'isMatch' to true only if the confidence score meets this threshold.
 
 Selfie: {{media url=selfieDataUri}}
 ID Photo: {{media url=idPhotoDataUri}}`,
