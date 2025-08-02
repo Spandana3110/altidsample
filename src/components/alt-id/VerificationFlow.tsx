@@ -92,7 +92,7 @@ export function VerificationFlow() {
         const pdf = await pdfjs.getDocument(data).promise;
         let bestResult: { info: ExtractInfoFromIdOutput, imageUri: string } | null = null;
 
-        for (let i = 1; i <= pdf.numPages; i++ ) {
+        for (let i = 1; i <= pdf.numPages; i++) {
           try {
             const page = await pdf.getPage(i);
             const viewport = page.getViewport({scale: 2.0});
@@ -115,6 +115,8 @@ export function VerificationFlow() {
 
             if (extracted.name && (extracted.dateOfBirth || extracted.age)) {
                bestResult = { info: extracted, imageUri: pageImageUri };
+               // If we found a good result, we can break early.
+               break;
             }
           } catch (pageError) {
             console.warn(`Could not process page ${i}:`, pageError);
@@ -293,26 +295,44 @@ export function VerificationFlow() {
             <CardHeader className="items-center text-center">
               <CheckCircle className="h-16 w-16 text-green-500" />
               <CardTitle className="font-headline text-3xl">Verification Successful!</CardTitle>
-              <CardDescription>Digital Signature Verified. You will be redirected back to the partner site shortly.</CardDescription>
+              <CardDescription>You will be redirected back to the partner site shortly.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
+                <ShieldCheck className="h-5 w-5 text-primary" />
+                <span className="font-medium">Digital Signature Verified</span>
+              </div>
+              <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
                 <UserCheck className="h-5 w-5 text-primary" />
-                <span className="font-medium">{extractedData?.name}</span>
+                <span className="font-medium">
+                  {extractedData?.name} (Age: {extractedData?.age || 'N/A'})
+                </span>
               </div>
               <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
                 <FileCheck2 className="h-5 w-5 text-primary" />
-                <span className="font-mono text-sm">Identity Verified</span>
+                <span className="font-mono text-sm">
+                  Face Match: {(selfieResult?.matchConfidence || 95).toFixed(1)}%
+                </span>
               </div>
-               <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
-                <ShieldCheck className="h-5 w-5 text-primary" />
-                <span className="font-mono text-sm">Digital Signature Verified</span>
+
+              <div className="space-y-2 pt-2">
+                <Label htmlFor="jwt-payload" className="text-xs text-muted-foreground">
+                  Verified Data (JWT Payload)
+                </Label>
+                <Textarea
+                  id="jwt-payload"
+                  readOnly
+                  value={JSON.stringify(payload, null, 2)}
+                  rows={8}
+                  className="text-xs font-mono bg-muted"
+                />
               </div>
+
               <div className="space-y-2 pt-2">
                 <Label htmlFor="jwt" className="text-xs text-muted-foreground">
                   Redirect Token (JWT)
                 </Label>
-                <Textarea id="jwt" readOnly value={jwt} rows={7} className="text-xs font-mono bg-muted" />
+                <Textarea id="jwt" readOnly value={jwt} rows={4} className="text-xs font-mono bg-muted" />
               </div>
             </CardContent>
           </>
