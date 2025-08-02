@@ -81,12 +81,22 @@ export function VerificationFlow() {
     setProgress('upload');
 
     startTransition(async () => {
-      try {
-        const signatureResult = await verifyDigitalSignature(file);
-        if (!signatureResult.success) {
-          throw new Error(signatureResult.error || 'Invalid digital signature.');
-        }
+      // Step 1: Verify digital signature first.
+      const signatureResult = await verifyDigitalSignature(file);
+      if (!signatureResult.success) {
+        const message = signatureResult.error || 'Invalid digital signature.';
+        setErrorMessage(message);
+        setStep('error');
+        toast({
+          variant: 'destructive',
+          title: 'ID Verification Failed',
+          description: message,
+        });
+        return; // Stop the process here.
+      }
 
+      // Step 2: If signature is valid, proceed with extraction.
+      try {
         const data = new Uint8Array(await file.arrayBuffer());
         const pdf = await pdfjs.getDocument(data).promise;
         let bestResult: { info: ExtractInfoFromIdOutput, imageUri: string } | null = null;
@@ -122,10 +132,12 @@ export function VerificationFlow() {
           }
         }
 
-        if (!bestResult || !bestResult.info.ageVerified) {
-          throw new Error(
-            bestResult ? `Verification failed. User does not meet age requirement.` : 'Could not extract required information from the PDF. Please use a clearer ID document.'
-          );
+        if (!bestResult) {
+            throw new Error('Could not extract required information from the PDF. Please use a clearer ID document.');
+        }
+
+        if (!bestResult.info.ageVerified) {
+            throw new Error(`Verification failed. User does not meet age requirement.`);
         }
 
         setExtractedData(bestResult.info);
