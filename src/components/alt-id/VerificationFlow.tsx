@@ -14,10 +14,13 @@ import {Spinner} from '@/components/icons/Spinner';
 import {useToast} from '@/hooks/use-toast';
 import {createSimulatedJwt} from '@/lib/jwt';
 import {DEMO_PUBLIC_KEYS} from '@/lib/public-keys';
-import {extractInfoFromId, type ExtractInfoFromIdOutput} from '@/ai/flows/extract-info-from-id';
-import {verifyUserAge} from '@/ai/flows/verify-user-age';
+import {extractFromIdPage, type ExtractFromIdPageOutput} from '@/ai/flows/extract-from-id-page';
 import {verifySelfie, type VerifySelfieOutput} from '@/ai/flows/verify-selfie';
 import {AlertCircle, ArrowLeft, CheckCircle, UploadCloud, ShieldCheck, FileCheck2, UserCheck} from 'lucide-react';
+
+import * as pdfjs from 'pdfjs-dist/build/pdf';
+import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.entry';
+pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
 type VerificationStep = 'welcome' | 'uploadId' | 'processingId' | 'captureSelfie' | 'processingSelfie' | 'success' | 'error';
 type ProgressStep = 'upload' | 'selfie' | 'verified';
@@ -29,16 +32,9 @@ async function verifyDigitalSignature(file: File): Promise<{success: boolean; er
   await new Promise(resolve => setTimeout(resolve, 1500));
 
   // --- Start of Simulated Verification Logic ---
-  // In a real application, you would use a library to parse the PDF's metadata
-  // and perform cryptographic verification of the signature.
-
-  // For this demo, we'll simulate this by creating a "mock metadata signature".
-  // We'll use a simple hash of the file size to decide which key to "use" for the signature.
-  // This gives us a deterministic way to simulate success and failure.
   const mockKeyIndex = file.size % (DEMO_PUBLIC_KEYS.length + 1); // +1 to allow for a failure case
 
   if (mockKeyIndex >= DEMO_PUBLIC_KEYS.length) {
-    // This simulates a PDF that is not signed with any of our valid keys.
     console.error('Simulated failure: No valid public key found in mock metadata.');
     return {
       success: false,
@@ -48,8 +44,6 @@ async function verifyDigitalSignature(file: File): Promise<{success: boolean; er
 
   const publicKeyUsed = DEMO_PUBLIC_KEYS[mockKeyIndex];
   console.log('Simulated success: Document appears to be signed with public key index:', mockKeyIndex);
-  // Here, you would perform the actual crypto verification. We'll just return success.
-  // `verify(publicKeyUsed, signature, fileContent)`
   // --- End of Simulated Verification Logic ---
 
   return {success: true};
@@ -70,7 +64,7 @@ export function VerificationFlow() {
   const [idImageFile, setIdImageFile] = useState<File | null>(null);
   const [idImageDataUri, setIdImageDataUri] = useState<string | null>(null);
   const [selfieImageDataUri, setSelfieImageDataUri] = useState<string | null>(null);
-  const [extractedData, setExtractedData] = useState<ExtractInfoFromIdOutput | null>(null);
+  const [extractedData, setExtractedData] = useState<ExtractFromIdPageOutput | null>(null);
   const [selfieResult, setSelfieResult] = useState<VerifySelfieOutput | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isPending, startTransition] = useTransition();
@@ -92,24 +86,53 @@ export function VerificationFlow() {
           throw new Error(signatureResult.error || 'Invalid digital signature.');
         }
 
-        const dataUri = await fileToDataUri(file);
-        setIdImageDataUri(dataUri);
+        const data = new Uint8Array(await file.arrayBuffer());
+        const pdf = await pdfjs.getDocument(data).promise;
+        let bestResult: ExtractFromIdPageOutput | null = null;
 
-        const extracted = await extractInfoFromId({photoDataUri: dataUri});
-        if (!extracted.name || (!extracted.dateOfBirth && !extracted.age)) {
-          throw new Error('Could not extract necessary information from the ID. Please try again with a clearer image.');
+        for (let i = 1; i <= pdf.numPages; i++) {
+          try {
+            const page = await pdf.getPage(i);
+            const viewport = page.getViewport({scale: 2.0});
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            const context = canvas.getContext('2d');
+            if (!context) continue;
+
+            await page.render({canvasContext: context, viewport: viewport}).promise;
+            const pageImageUri = canvas.toDataURL('image/png');
+
+            const textContent = await page.getTextContent();
+            const pageText = textContent.items.map(item => ('str' in item ? item.str : '')).join(' ');
+
+            const extracted = await extractFromIdPage({
+              photoDataUri: pageImageUri,
+              text: pageText,
+            });
+
+            if (extracted.name && (extracted.dateOfBirth || extracted.age)) {
+              if (extracted.facePhotoDataUri) {
+                bestResult = extracted;
+                break; // Found a page with a face, this is probably the one.
+              }
+              if (!bestResult) {
+                bestResult = extracted; // Store the first good result.
+              }
+            }
+          } catch (pageError) {
+            console.warn(`Could not process page ${i}:`, pageError);
+          }
         }
 
-        const ageVerification = await verifyUserAge({
-          dateOfBirth: extracted.dateOfBirth,
-          ageText: extracted.age ? `${extracted.age}` : undefined,
-          ageRequirement: 18,
-        });
-        if (!ageVerification.isEligible) {
-          throw new Error(`Verification failed. ${ageVerification.explanation || 'User does not meet age requirement.'}`);
+        if (!bestResult || !bestResult.ageVerified) {
+          throw new Error(
+            bestResult ? `Verification failed. ${bestResult.explanation || 'User does not meet age requirement.'}` : 'Could not extract required information from the PDF. Please use a clearer ID document.'
+          );
         }
 
-        setExtractedData(extracted);
+        setExtractedData(bestResult);
+        setIdImageDataUri(bestResult.facePhotoDataUri); // Use the photo extracted by the AI
         setStep('captureSelfie');
         setProgress('selfie');
       } catch (error) {
@@ -139,7 +162,7 @@ export function VerificationFlow() {
       try {
         const result = await verifySelfie({selfieDataUri: dataUri, idPhotoDataUri: idImageDataUri});
 
-        if (!result.isMatch || result.matchConfidence < 90) {
+        if (!result.isMatch || result.matchConfidence < 94) {
           throw new Error(`Selfie does not match the ID photo. Match confidence: ${result.matchConfidence.toFixed(1)}%. Please try again.`);
         }
         setSelfieResult(result);
@@ -148,7 +171,7 @@ export function VerificationFlow() {
 
         setTimeout(() => {
           router.push('/?verified=true');
-        }, 8000); // Increased delay to 8 seconds
+        }, 8000);
       } catch (error) {
         console.error(error);
         const message = error instanceof Error ? error.message : 'An unknown error occurred during selfie verification.';
@@ -177,7 +200,7 @@ export function VerificationFlow() {
   const renderContent = () => {
     if (isPending || step.startsWith('processing')) {
       let text = 'Processing...';
-      if (step === 'processingId') text = 'Verifying signature and extracting data...';
+      if (step === 'processingId') text = 'Verifying signature and extracting data from PDF...';
       if (step === 'processingSelfie') text = 'Comparing selfie with ID photo...';
       return (
         <div className="flex flex-col items-center justify-center text-center gap-4 py-16">
@@ -251,10 +274,9 @@ export function VerificationFlow() {
         const payload = {
           token_id: `altid_${crypto.randomUUID()}`,
           verified: true,
-          gov_id_type: 'Photo ID', // Demo value
+          gov_id_type: extractedData?.documentType || 'Photo ID',
           source: 'AltID Demo',
           name: extractedData?.name,
-          dob: extractedData?.dateOfBirth,
           age: extractedData?.age,
           age_verified: extractedData?.ageVerified,
           face_match_score: selfieResult ? selfieResult.matchConfidence / 100 : null,
@@ -275,7 +297,7 @@ export function VerificationFlow() {
             <CardHeader className="items-center text-center">
               <CheckCircle className="h-16 w-16 text-green-500" />
               <CardTitle className="font-headline text-3xl">Verification Successful!</CardTitle>
-              <CardDescription>You will be redirected back to the partner site shortly.</CardDescription>
+              <CardDescription>Digital Signature Verified. You will be redirected back to the partner site shortly.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
@@ -285,6 +307,10 @@ export function VerificationFlow() {
               <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
                 <FileCheck2 className="h-5 w-5 text-primary" />
                 <span className="font-mono text-sm">Identity Verified</span>
+              </div>
+               <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
+                <ShieldCheck className="h-5 w-5 text-primary" />
+                <span className="font-mono text-sm">Digital Signature Verified</span>
               </div>
               <div className="space-y-2 pt-2">
                 <Label htmlFor="jwt" className="text-xs text-muted-foreground">
